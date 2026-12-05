@@ -9,10 +9,25 @@ app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-secret-key-change-i
 app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL', 'sqlite:///home_inventory.db')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['UPLOAD_FOLDER'] = 'uploads'
-app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16MB max file size
+
+def _parse_max_upload_mb():
+    raw_value = os.environ.get('MAX_UPLOAD_MB', '').strip()
+    if not raw_value:
+        return None
+    try:
+        mb = float(raw_value)
+        if mb <= 0:
+            return None
+        return int(mb) if mb.is_integer() else mb
+    except ValueError:
+        return None
+
+MAX_UPLOAD_MB = _parse_max_upload_mb()
+app.config['MAX_CONTENT_LENGTH'] = int(MAX_UPLOAD_MB * 1024 * 1024) if MAX_UPLOAD_MB is not None else None
 
 # Allowed file extensions
 ALLOWED_EXTENSIONS = {'txt', 'pdf', 'png', 'jpg', 'jpeg', 'gif', 'doc', 'docx', 'xls', 'xlsx'}
+INLINE_PREVIEW_EXTENSIONS = {'pdf', 'png', 'jpg', 'jpeg', 'gif'}
 
 db = SQLAlchemy(app)
 
@@ -109,10 +124,27 @@ def save_attachment(file, item_id):
         return attachment
     return None
 
+@app.context_processor
+def inject_upload_config():
+    return {'max_upload_mb': MAX_UPLOAD_MB}
+
+@app.errorhandler(413)
+def request_entity_too_large(error):
+    if MAX_UPLOAD_MB is not None:
+        flash(f'Upload exceeds the maximum allowed size of {MAX_UPLOAD_MB}MB.', 'danger')
+    else:
+        flash('Upload is too large.', 'danger')
+    return redirect(request.referrer or url_for('index'))
+
 @app.route('/')
 def index():
     items = Item.query.order_by(Item.created_at.desc()).all()
     return render_template('index.html', items=items)
+
+@app.route('/item/<int:id>')
+def view_item(id):
+    item = Item.query.get_or_404(id)
+    return render_template('view.html', item=item)
 
 @app.route('/add', methods=['GET', 'POST'])
 def add_item():
@@ -178,7 +210,7 @@ def edit_item(id):
             
             db.session.commit()
             flash('Item updated successfully!', 'success')
-            return redirect(url_for('index'))
+            return redirect(url_for('view_item', id=item.id))
         except Exception as e:
             flash(f'Error updating item: {str(e)}', 'danger')
             db.session.rollback()
@@ -206,8 +238,14 @@ def delete_item(id):
 @app.route('/attachment/<int:attachment_id>')
 def download_attachment(attachment_id):
     attachment = Attachment.query.get_or_404(attachment_id)
-    return send_from_directory(app.config['UPLOAD_FOLDER'], attachment.filename, 
-                             as_attachment=True, download_name=attachment.original_filename)
+    ext = attachment.original_filename.rsplit('.', 1)[1].lower() if '.' in attachment.original_filename else ''
+    inline = request.args.get('inline') == '1' and ext in INLINE_PREVIEW_EXTENSIONS
+    return send_from_directory(
+        app.config['UPLOAD_FOLDER'],
+        attachment.filename,
+        as_attachment=not inline,
+        download_name=attachment.original_filename
+    )
 
 @app.route('/delete_attachment/<int:attachment_id>', methods=['POST'])
 def delete_attachment(attachment_id):
@@ -288,8 +326,22 @@ def format_file_size(size_bytes):
         return f"{size_bytes} B"
     elif size_bytes < 1024 * 1024:
         return f"{size_bytes / 1024:.1f} KB"
-    else:
+    elif size_bytes < 1024 * 1024 * 1024:
         return f"{size_bytes / (1024 * 1024):.1f} MB"
+    else:
+        return f"{size_bytes / (1024 * 1024 * 1024):.2f} GB"
+
+@app.template_filter('can_preview_inline')
+def can_preview_inline(filename):
+    if not filename or '.' not in filename:
+        return False
+    return filename.rsplit('.', 1)[1].lower() in INLINE_PREVIEW_EXTENSIONS
+
+@app.template_filter('is_image_file')
+def is_image_file(filename):
+    if not filename or '.' not in filename:
+        return False
+    return filename.rsplit('.', 1)[1].lower() in {'png', 'jpg', 'jpeg', 'gif'}
 
 # Initialize the database
 def init_db():
