@@ -51,7 +51,7 @@
         <label for="attachments" class="form-label">Attachments</label>
         <input type="file" class="form-control" id="attachments" name="attachments" multiple 
                accept=".txt,.pdf,.png,.jpg,.jpeg,.gif,.doc,.docx,.xls,.xlsx">
-        <div class="form-text">Select multiple files to upload (receipts, manuals, etc.). Max 16MB per file.</div>
+        <div class="form-text">Select multiple files to upload (receipts, manuals, etc.).{% if max_upload_mb %} Max {{ max_upload_mb }}MB total per upload.{% endif %}</div>
     </div>
     <div class="mb-3">
         <button type="submit" class="btn btn-primary">Add Item</button>

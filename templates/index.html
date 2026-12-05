@@ -20,9 +20,11 @@
         </thead>
         <tbody>
             {% for item in items %}
-            <tr style="line-height: 1.2;">
+            <tr class="clickable-row" data-href="{{ url_for('view_item', id=item.id) }}" style="line-height: 1.2; cursor: pointer;">
                 <td style="vertical-align: middle;">
-                    <strong>{{ item.friendly_name or item.model_name }}</strong>
+                    <a href="{{ url_for('view_item', id=item.id) }}" class="text-decoration-none text-body">
+                        <strong>{{ item.friendly_name or item.model_name }}</strong>
+                    </a>
                 </td>
                 <td style="vertical-align: middle;">{{ item.model_number }}</td>
                 <td style="vertical-align: middle;">{{ item.serial_number }}</td>
@@ -47,6 +49,33 @@
         $('#itemsTable').DataTable({
             order: [[0, 'asc']],
             pageLength: 25
+        });
+
+        $('#itemsTable tbody').on('click', 'tr.clickable-row', function(e) {
+            if ($(e.target).closest('a, button, form, input').length) {
+                return;
+            }
+            if (window.getSelection && window.getSelection().toString()) {
+                return;
+            }
+            const href = $(this).data('href');
+            if (!href) return;
+
+            if (e.metaKey || e.ctrlKey) {
+                window.open(href, '_blank', 'noopener');
+            } else {
+                window.location.href = href;
+            }
+        });
+
+        $('#itemsTable tbody').on('auxclick', 'tr.clickable-row', function(e) {
+            if (e.which !== 2 || $(e.target).closest('a, button, form, input').length) {
+                return;
+            }
+            const href = $(this).data('href');
+            if (href) {
+                window.open(href, '_blank', 'noopener');
+            }
         });
     });
 </script>

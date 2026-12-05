@@ -40,6 +40,7 @@ The application will:
 | `DATABASE_URL` | No | `sqlite:///home_inventory.db` | Database connection string |
 | `FLASK_ENV` | No | Not set | Flask environment (development/production) |
 | `FLASK_DEBUG` | No | Not set | Enable Flask debug mode (true/false) |
+| `MAX_UPLOAD_MB` | No | Unlimited (`None`) | Optional max upload size in MB (set to a positive number to enforce a limit) |
 
 ### Generating a Secure Secret Key
 For production, generate a secure secret key:
@@ -51,7 +52,7 @@ python -c "import secrets; print(secrets.token_hex(32))"
 
 - **Backend**: Flask application (`app.py`) with SQLAlchemy ORM
 - **Database**: SQLite (`home_inventory.db`) with `items` and `attachments` tables
-- **File Storage**: Local filesystem (`uploads/` directory) with 16MB file size limit
+- **File Storage**: Local filesystem (`uploads/` directory) with no upload size limit by default (optionally configurable via `MAX_UPLOAD_MB`)
 - **Frontend**: Jinja2 templates in `templates/` directory using Bootstrap 5 and Bootstrap Icons
 - **Data Model**: `Item` and `Attachment` models with one-to-many relationship
 
