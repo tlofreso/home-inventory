@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Inventory Report · Home Inventory{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Home Inventory Report</h1>
+    <div class="page-subtitle">
+      Generated {{ generated_on|format_date_pretty }} · {{ total_items }} items · {{ attachment_total }} attachments · Total tracked value {{ grand_total|format_price }}
+    </div>
+  </div>
+  <div class="page-actions no-print">
+    <a href="{{ url_for('export_csv') }}" class="btn btn-secondary btn-sm">Download CSV</a>
+    <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">Print / Save PDF</button>
+  </div>
+</div>
+
+{% if room_groups %}
+  {% for group in room_groups %}
+  <section class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">{{ group.room }} <span class="nav-badge">{{ group.count }}</span></h2>
+      <strong style="font-size:0.95rem;">{{ group.subtotal|format_price if group.subtotal else '$0.00' }}</strong>
+    </div>
+    <div style="overflow-x:auto;">
+      <table class="report-table">
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>Manufacturer / Model #</th>
+            <th>Serial #</th>
+            <th>Purchased</th>
+            <th class="num">Price</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in group.entries %}
+          <tr>
+            <td>
+              <strong>{{ item.display_title }}</strong>
+              {% if item.category %}<div style="font-size:0.78rem; color:var(--ink-subtle);">{{ item.category }}</div>{% endif %}
+            </td>
+            <td>
+              {{ item.manufacturer or '' }}
+              {% if item.model_number %}<div style="font-family:var(--font-mono); font-size:0.8rem; color:var(--ink-muted);">{{ item.model_number }}</div>{% endif %}
+            </td>
+            <td style="font-family:var(--font-mono); font-size:0.82rem;">{{ item.serial_number or '—' }}</td>
+            <td style="white-space:nowrap;">
+              {{ item.purchase_date|format_date_pretty or '—' }}
+              {% if item.vendor %}<div style="font-size:0.78rem; color:var(--ink-subtle);">{{ item.vendor }}</div>{% endif %}
+            </td>
+            <td class="num" style="font-weight:600;">{{ item.purchase_price|format_price or '—' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endfor %}
+
+  <section class="panel">
+    <div class="panel-body" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+      <div style="font-family:var(--font-display); font-size:1.1rem; font-weight:700;">Grand Total ({{ total_items }} items)</div>
+      <div style="font-family:var(--font-display); font-size:1.35rem; font-weight:700; color:var(--accent);">{{ grand_total|format_price }}</div>
+    </div>
+  </section>
+{% else %}
+<div class="empty-state">
+  <h3>No items to report</h3>
+  <p>Add items to generate an insurance-ready inventory summary.</p>
+</div>
+{% endif %}
+{% endblock %}

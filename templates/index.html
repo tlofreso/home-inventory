@@ -1,82 +1,335 @@
 {% extends "base.html" %}
+{% block title %}Home Inventory{% endblock %}
 
 {% block content %}
-<h1>Inventory Items</h1>
-<div class="mb-3">
-    <a href="{{ url_for('add_item') }}" class="btn btn-primary">Add New Item</a>
-</div>
+<div id="inventoryRoot" data-view-mode="table">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Household Inventory</h1>
+      <div class="page-subtitle">Serial numbers, warranties, receipts, and manuals in one place.</div>
+    </div>
+    <div class="page-actions no-print">
+      <a href="{{ url_for('export_csv') }}" class="btn btn-secondary btn-sm">
+        <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        CSV
+      </a>
+      <a href="{{ url_for('add_item') }}" class="btn btn-primary btn-sm">
+        <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        Add Item
+      </a>
+    </div>
+  </div>
 
-<div class="table-responsive">
-    <table id="itemsTable" class="table table-striped table-sm table-hover" style="font-size: 0.9rem;">
-        <thead>
-            <tr>
-                <th>Item</th>
-                <th>Model #</th>
-                <th>Serial #</th>
-                <th>Manufacturer</th>
-                <th>Purchase Date</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for item in items %}
-            <tr class="clickable-row" data-href="{{ url_for('view_item', id=item.id) }}" style="line-height: 1.2; cursor: pointer;">
-                <td style="vertical-align: middle;">
-                    <a href="{{ url_for('view_item', id=item.id) }}" class="text-decoration-none text-body">
-                        <strong>{{ item.friendly_name or item.model_name }}</strong>
-                    </a>
-                </td>
-                <td style="vertical-align: middle;">{{ item.model_number }}</td>
-                <td style="vertical-align: middle;">{{ item.serial_number }}</td>
-                <td style="vertical-align: middle;">{{ item.manufacturer }}</td>
-                <td style="vertical-align: middle;">{{ item.purchase_date|format_date }}</td>
-                <td class="text-nowrap" style="vertical-align: middle;">
-                    <a href="{{ url_for('edit_item', id=item.id) }}" class="btn btn-sm btn-primary me-1">Edit</a>
-                    <form action="{{ url_for('delete_item', id=item.id) }}" method="POST" class="d-inline">
-                        <button type="submit" class="btn btn-sm btn-danger" onclick="return confirm('Are you sure?')">Delete</button>
-                    </form>
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
+  <!-- Summary KPI Strip -->
+  <div class="stats-grid">
+    <button type="button" class="stat-card" data-stat-filter="all">
+      <div class="stat-label">Tracked Items</div>
+      <div class="stat-value">{{ items|length }}</div>
+      <div class="stat-hint">{{ rooms|length }} {% if rooms|length == 1 %}room{% else %}rooms{% endif %}</div>
+    </button>
+
+    <button type="button" class="stat-card" data-stat-filter="all">
+      <div class="stat-label">Tracked Value</div>
+      <div class="stat-value">{{ total_value|format_price_whole if total_value else '$0' }}</div>
+      <div class="stat-hint">Purchase total</div>
+    </button>
+
+    <button type="button" class="stat-card" data-stat-filter="has_files">
+      <div class="stat-label">Attachments</div>
+      <div class="stat-value">{{ attachment_total }}</div>
+      <div class="stat-hint">Receipts &amp; docs</div>
+    </button>
+
+    <button type="button" class="stat-card" data-stat-filter="{% if warranties_expiring %}warranty_expiring{% else %}warranty_active{% endif %}">
+      <div class="stat-label">Warranties</div>
+      <div class="stat-value">{{ warranties_active }}</div>
+      {% if warranties_expiring %}
+      <div class="stat-hint warn">{{ warranties_expiring }} expiring soon</div>
+      {% else %}
+      <div class="stat-hint">Currently active</div>
+      {% endif %}
+    </button>
+  </div>
+
+  {% if items %}
+  <!-- Search & Filter Toolbar -->
+  <div class="toolbar">
+    <div class="toolbar-top">
+      <div class="search-wrap">
+        <svg class="icon search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="search" id="inventorySearch" class="search-input" placeholder="Search name, model, serial #, room, store…" autocomplete="off" aria-label="Search inventory">
+        <button type="button" id="searchClear" class="search-clear" aria-label="Clear search">&times;</button>
+      </div>
+
+      <div class="toolbar-controls">
+        {% if rooms %}
+        <select id="roomFilter" class="select-control" aria-label="Filter by room">
+          <option value="">All rooms</option>
+          {% for room in rooms %}
+          <option value="{{ room|lower }}">{{ room }}</option>
+          {% endfor %}
+        </select>
+        {% endif %}
+
+        {% if categories %}
+        <select id="categoryFilter" class="select-control" aria-label="Filter by category">
+          <option value="">All categories</option>
+          {% for cat in categories %}
+          <option value="{{ cat|lower }}">{{ cat }}</option>
+          {% endfor %}
+        </select>
+        {% endif %}
+
+        <select id="sortSelect" class="select-control" aria-label="Sort items">
+          <option value="name_asc">Name (A–Z)</option>
+          <option value="newest">Recently added</option>
+          <option value="purchase_desc">Newest purchase</option>
+          <option value="price_desc">Highest value</option>
+          <option value="warranty_asc">Warranty soonest</option>
+        </select>
+
+        <div class="view-toggle" role="group" aria-label="View layout">
+          <button type="button" class="view-toggle-btn" data-view-btn="cards" title="Card view">
+            <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+            Cards
+          </button>
+          <button type="button" class="view-toggle-btn" data-view-btn="table" title="Table view">
+            <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+            Table
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="filter-row" role="group" aria-label="Quick filters">
+      <button type="button" class="chip active" data-filter-chip="all">All</button>
+      <button type="button" class="chip" data-filter-chip="has_files">Has Attachments</button>
+      <button type="button" class="chip" data-filter-chip="warranty_active">Under Warranty</button>
+      <button type="button" class="chip" data-filter-chip="warranty_expiring">Expiring Soon</button>
+      <button type="button" class="chip" data-filter-chip="warranty_expired">Warranty Expired</button>
+    </div>
+  </div>
+
+  <div class="results-meta">
+    <span id="resultsCount">{{ items|length }} items</span>
+    <button type="button" id="resetFiltersBtn" class="btn btn-ghost btn-sm" style="display: none;">Clear filters</button>
+  </div>
+
+  <!-- Mobile-First Cards Grid -->
+  <div id="itemsCards" class="items-cards">
+    {% for item in items %}
+    {% set thumb = item.primary_thumbnail %}
+    {% set search_blob = [
+      item.friendly_name or '',
+      item.model_name or '',
+      item.model_number or '',
+      item.serial_number or '',
+      item.manufacturer or '',
+      item.room or '',
+      item.category or '',
+      item.vendor or '',
+      item.description or ''
+    ]|join(' ')|lower %}
+    <article
+      class="item-card"
+      data-href="{{ url_for('view_item', id=item.id) }}"
+      data-name="{{ item.display_title|lower }}"
+      data-search="{{ search_blob }}"
+      data-room="{{ (item.room or '')|lower }}"
+      data-category="{{ (item.category or '')|lower }}"
+      data-warranty="{{ item.warranty_status }}"
+      data-warranty-date="{{ item.warranty_expires|format_date or '9999-12-31' }}"
+      data-files="{{ item.attachments|length }}"
+      data-price="{{ item.purchase_price if item.purchase_price is not none else '' }}"
+      data-purchase="{{ item.purchase_date|format_date or '' }}"
+      data-created="{{ item.created_at.isoformat() if item.created_at else '' }}"
+    >
+      <div class="item-card-top">
+        {% if thumb %}
+        <img class="item-thumb" src="{{ url_for('download_attachment', attachment_id=thumb.id, inline=1) }}" alt="" loading="lazy">
+        {% else %}
+        <div class="item-thumb-placeholder" aria-hidden="true">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+        </div>
+        {% endif %}
+
+        <div class="item-card-heading">
+          <div class="item-card-title">{{ item.display_title }}</div>
+          {% if item.manufacturer or item.subtitle %}
+          <div class="item-card-sub">
+            {{ [item.manufacturer, item.subtitle]|select|join(' · ') }}
+          </div>
+          {% endif %}
+        </div>
+
+        {% if item.purchase_price is not none %}
+        <div class="item-card-price">{{ item.purchase_price|format_price_whole }}</div>
+        {% endif %}
+      </div>
+
+      {% if item.room or item.category or item.warranty_status != 'none' %}
+      <div class="item-card-badges">
+        {% if item.room %}<span class="badge badge-room">{{ item.room }}</span>{% endif %}
+        {% if item.category %}<span class="badge badge-category">{{ item.category }}</span>{% endif %}
+        {% if item.warranty_status == 'active' %}
+        <span class="badge badge-warranty-active">Warranty {{ item.warranty_expires|format_date_pretty }}</span>
+        {% elif item.warranty_status == 'expiring' %}
+        <span class="badge badge-warranty-expiring">Warranty {{ item.warranty_days_left }}d left</span>
+        {% elif item.warranty_status == 'expired' %}
+        <span class="badge badge-warranty-expired">Warranty expired</span>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      <div class="item-card-footer">
+        <div style="display:flex; flex-wrap:wrap; gap:0.35rem; min-width:0; max-width:100%;">
+          {% if item.serial_number %}
+          <button type="button" class="mono-chip" data-copy="{{ item.serial_number }}" data-copy-label="Serial #" title="Tap to copy serial number">
+            <span class="mono-chip-label">SN</span>
+            <span>{{ item.serial_number }}</span>
+          </button>
+          {% elif item.model_number %}
+          <button type="button" class="mono-chip" data-copy="{{ item.model_number }}" data-copy-label="Model #" title="Tap to copy model number">
+            <span class="mono-chip-label">MOD</span>
+            <span>{{ item.model_number }}</span>
+          </button>
+          {% elif item.purchase_date %}
+          <span style="font-size:0.8rem; color:var(--ink-subtle);">Purchased {{ item.purchase_date|format_date_pretty }}</span>
+          {% endif %}
+        </div>
+
+        {% if item.attachments %}
+        <span class="badge badge-files" title="{{ item.attachments|length }} attachment(s)">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+          {{ item.attachments|length }}
+        </span>
+        {% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+
+  <!-- Desktop Table View -->
+  <div class="items-table-wrap">
+    <table class="items-table">
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th>Room / Category</th>
+          <th>Model #</th>
+          <th>Serial #</th>
+          <th>Purchased</th>
+          <th>Price</th>
+          <th>Files</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="itemsTableBody">
+        {% for item in items %}
+        {% set thumb = item.primary_thumbnail %}
+        {% set search_blob = [
+          item.friendly_name or '',
+          item.model_name or '',
+          item.model_number or '',
+          item.serial_number or '',
+          item.manufacturer or '',
+          item.room or '',
+          item.category or '',
+          item.vendor or '',
+          item.description or ''
+        ]|join(' ')|lower %}
+        <tr
+          data-href="{{ url_for('view_item', id=item.id) }}"
+          data-name="{{ item.display_title|lower }}"
+          data-search="{{ search_blob }}"
+          data-room="{{ (item.room or '')|lower }}"
+          data-category="{{ (item.category or '')|lower }}"
+          data-warranty="{{ item.warranty_status }}"
+          data-warranty-date="{{ item.warranty_expires|format_date or '9999-12-31' }}"
+          data-files="{{ item.attachments|length }}"
+          data-price="{{ item.purchase_price if item.purchase_price is not none else '' }}"
+          data-purchase="{{ item.purchase_date|format_date or '' }}"
+          data-created="{{ item.created_at.isoformat() if item.created_at else '' }}"
+        >
+          <td>
+            <div class="table-item-cell">
+              {% if thumb %}
+              <img class="table-thumb" src="{{ url_for('download_attachment', attachment_id=thumb.id, inline=1) }}" alt="" loading="lazy">
+              {% else %}
+              <div class="table-thumb-placeholder" aria-hidden="true">
+                <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+              </div>
+              {% endif %}
+              <div>
+                <a href="{{ url_for('view_item', id=item.id) }}" style="font-weight:600; color:var(--ink);">{{ item.display_title }}</a>
+                {% if item.manufacturer or item.subtitle %}
+                <div style="font-size:0.8rem; color:var(--ink-subtle);">{{ [item.manufacturer, item.subtitle]|select|join(' · ') }}</div>
+                {% endif %}
+              </div>
+            </div>
+          </td>
+          <td>
+            <div style="display:flex; flex-wrap:wrap; gap:0.25rem;">
+              {% if item.room %}<span class="badge badge-room">{{ item.room }}</span>{% endif %}
+              {% if item.category %}<span class="badge badge-category">{{ item.category }}</span>{% endif %}
+              {% if not item.room and not item.category %}<span style="color:var(--ink-subtle);">—</span>{% endif %}
+            </div>
+          </td>
+          <td>
+            {% if item.model_number %}
+            <button type="button" class="mono-chip" data-copy="{{ item.model_number }}" data-copy-label="Model #" title="Click to copy">
+              <span>{{ item.model_number }}</span>
+            </button>
+            {% else %}
+            <span style="color:var(--ink-subtle);">—</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if item.serial_number %}
+            <button type="button" class="mono-chip" data-copy="{{ item.serial_number }}" data-copy-label="Serial #" title="Click to copy">
+              <span>{{ item.serial_number }}</span>
+            </button>
+            {% else %}
+            <span style="color:var(--ink-subtle);">—</span>
+            {% endif %}
+          </td>
+          <td style="white-space:nowrap;">
+            <div>{{ item.purchase_date|format_date_pretty or '—' }}</div>
+            {% if item.warranty_status == 'active' %}
+            <span class="badge badge-warranty-active" style="margin-top:0.2rem;">Warranty</span>
+            {% elif item.warranty_status == 'expiring' %}
+            <span class="badge badge-warranty-expiring" style="margin-top:0.2rem;">{{ item.warranty_days_left }}d left</span>
+            {% elif item.warranty_status == 'expired' %}
+            <span class="badge badge-warranty-expired" style="margin-top:0.2rem;">Expired</span>
+            {% endif %}
+          </td>
+          <td style="white-space:nowrap; font-weight:600;">{{ item.purchase_price|format_price_whole or '—' }}</td>
+          <td>
+            {% if item.attachments %}
+            <span class="badge badge-files">{{ item.attachments|length }}</span>
+            {% else %}
+            <span style="color:var(--ink-subtle);">—</span>
+            {% endif %}
+          </td>
+          <td style="white-space:nowrap; text-align:right;">
+            <a href="{{ url_for('edit_item', id=item.id) }}" class="btn btn-ghost btn-sm">Edit</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
     </table>
+  </div>
+
+  <div id="emptyFilterState" class="empty-state" style="display: none;">
+    <h3>No matching items</h3>
+    <p>Try clearing your search or switching filters.</p>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <h3>Your home inventory is empty</h3>
+    <p>Add your first appliance, bike, car seat, or electronics item to track serial numbers and receipts.</p>
+    <a href="{{ url_for('add_item') }}" class="btn btn-primary" style="margin-top:0.5rem;">Add First Item</a>
+  </div>
+  {% endif %}
 </div>
-{% endblock %}
-
-{% block scripts %}
-<script>
-    $(document).ready(function() {
-        $('#itemsTable').DataTable({
-            order: [[0, 'asc']],
-            pageLength: 25
-        });
-
-        $('#itemsTable tbody').on('click', 'tr.clickable-row', function(e) {
-            if ($(e.target).closest('a, button, form, input').length) {
-                return;
-            }
-            if (window.getSelection && window.getSelection().toString()) {
-                return;
-            }
-            const href = $(this).data('href');
-            if (!href) return;
-
-            if (e.metaKey || e.ctrlKey) {
-                window.open(href, '_blank', 'noopener');
-            } else {
-                window.location.href = href;
-            }
-        });
-
-        $('#itemsTable tbody').on('auxclick', 'tr.clickable-row', function(e) {
-            if (e.which !== 2 || $(e.target).closest('a, button, form, input').length) {
-                return;
-            }
-            const href = $(this).data('href');
-            if (href) {
-                window.open(href, '_blank', 'noopener');
-            }
-        });
-    });
-</script>
 {% endblock %}

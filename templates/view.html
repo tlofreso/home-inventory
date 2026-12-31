@@ -1,185 +1,282 @@
 {% extends "base.html" %}
+{% block title %}{{ item.display_title }} · Home Inventory{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-4">
-    <div>
-        <a href="{{ url_for('index') }}" class="text-decoration-none text-muted small d-inline-block mb-1">
-            <i class="bi bi-arrow-left"></i> Back to Inventory
-        </a>
-        <h1 class="mb-0">{{ item.friendly_name or item.model_name or 'Untitled Item' }}</h1>
-        {% if item.friendly_name and item.model_name and item.friendly_name != item.model_name %}
-        <div class="text-muted">{{ item.model_name }}</div>
-        {% endif %}
+<a class="back-link" href="{{ url_for('index') }}">
+  <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+  Back to Inventory
+</a>
+
+<div class="page-header">
+  <div>
+    <h1 class="page-title">{{ item.display_title }}</h1>
+    {% if item.subtitle or item.manufacturer %}
+    <div class="page-subtitle">{{ [item.manufacturer, item.subtitle]|select|join(' · ') }}</div>
+    {% endif %}
+    {% if item.room or item.category or item.warranty_status != 'none' %}
+    <div class="item-card-badges" style="margin-top: 0.55rem;">
+      {% if item.room %}<span class="badge badge-room">{{ item.room }}</span>{% endif %}
+      {% if item.category %}<span class="badge badge-category">{{ item.category }}</span>{% endif %}
+      {% if item.warranty_status == 'active' %}
+      <span class="badge badge-warranty-active">Under warranty until {{ item.warranty_expires|format_date_pretty }}</span>
+      {% elif item.warranty_status == 'expiring' %}
+      <span class="badge badge-warranty-expiring">Warranty expires in {{ item.warranty_days_left }} days ({{ item.warranty_expires|format_date_pretty }})</span>
+      {% elif item.warranty_status == 'expired' %}
+      <span class="badge badge-warranty-expired">Warranty expired {{ item.warranty_expires|format_date_pretty }}</span>
+      {% endif %}
     </div>
-    <div class="d-flex gap-2">
-        <a href="{{ url_for('edit_item', id=item.id) }}" class="btn btn-primary">
-            <i class="bi bi-pencil"></i> Edit
-        </a>
-        <form action="{{ url_for('delete_item', id=item.id) }}" method="POST" class="d-inline">
-            <button type="submit" class="btn btn-outline-danger" onclick="return confirm('Are you sure you want to delete this item?')">
-                <i class="bi bi-trash"></i> Delete
-            </button>
-        </form>
-    </div>
+    {% endif %}
+  </div>
+
+  <div class="page-actions">
+    <a href="{{ url_for('edit_item', id=item.id) }}" class="btn btn-primary btn-sm">
+      <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+      Edit
+    </a>
+    <a href="{{ url_for('add_item', duplicate=item.id) }}" class="btn btn-secondary btn-sm" title="Create a new item pre-filled with these details">
+      Duplicate
+    </a>
+    <form action="{{ url_for('delete_item', id=item.id) }}" method="POST" style="display:inline;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Move “{{ item.display_title }}” to Trash? You can restore it later.')">
+        Trash
+      </button>
+    </form>
+  </div>
 </div>
 
-<div class="card mb-4">
-    <div class="card-header">
-        <h5 class="mb-0">Item Details</h5>
+{% if item.serial_number or item.model_number %}
+<!-- One-Tap Copy Bar for Recalls & Support Calls -->
+<div class="quick-id-grid">
+  <div class="quick-id-box">
+    <div style="min-width:0;">
+      <div class="quick-id-label">Serial Number</div>
+      <div class="quick-id-value">{{ item.serial_number or '—' }}</div>
     </div>
-    <div class="card-body">
-        <div class="row g-3">
-            <div class="col-md-6">
-                <div class="text-muted small">Friendly Name</div>
-                <div>{{ item.friendly_name or '—' }}</div>
-            </div>
-            <div class="col-md-6">
-                <div class="text-muted small">Model Name</div>
-                <div>{{ item.model_name or '—' }}</div>
-            </div>
-            <div class="col-md-6">
-                <div class="text-muted small">Model #</div>
-                <div>{{ item.model_number or '—' }}</div>
-            </div>
-            <div class="col-md-6">
-                <div class="text-muted small">Serial #</div>
-                <div class="d-flex align-items-center gap-2">
-                    <span id="serialNumberText">{{ item.serial_number or '—' }}</span>
-                    {% if item.serial_number %}
-                    <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" onclick="copySerialNumber(this)" title="Copy serial number">
-                        <i class="bi bi-clipboard"></i>
-                    </button>
-                    {% endif %}
-                </div>
-            </div>
-            <div class="col-md-6">
-                <div class="text-muted small">Manufacturer</div>
-                <div>{{ item.manufacturer or '—' }}</div>
-            </div>
-            <div class="col-md-6">
-                <div class="text-muted small">Manufactured Date</div>
-                <div>{{ item.manufactured_date|format_date or '—' }}</div>
-            </div>
-            <div class="col-md-6">
-                <div class="text-muted small">Purchase Date</div>
-                <div>{{ item.purchase_date|format_date or '—' }}</div>
-            </div>
-            <div class="col-md-6">
-                <div class="text-muted small">Purchase Price</div>
-                <div>{{ item.purchase_price|format_price or '—' }}</div>
-            </div>
-            <div class="col-12">
-                <div class="text-muted small">Description</div>
-                {% if item.description %}
-                <div style="white-space: pre-wrap;">{{ item.description }}</div>
-                {% else %}
-                <div class="text-muted">—</div>
-                {% endif %}
-            </div>
-        </div>
+    {% if item.serial_number %}
+    <button type="button" class="btn btn-secondary btn-sm" data-copy="{{ item.serial_number }}" data-copy-label="Serial #">
+      <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      Copy
+    </button>
+    {% endif %}
+  </div>
+
+  <div class="quick-id-box">
+    <div style="min-width:0;">
+      <div class="quick-id-label">Model Number</div>
+      <div class="quick-id-value">{{ item.model_number or '—' }}</div>
     </div>
+    {% if item.model_number %}
+    <button type="button" class="btn btn-secondary btn-sm" data-copy="{{ item.model_number }}" data-copy-label="Model #">
+      <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      Copy
+    </button>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+<!-- Item Details Panel -->
+<section class="panel">
+  <div class="panel-header">
+    <h2 class="panel-title">Details</h2>
     {% if item.created_at %}
-    <div class="card-footer text-muted small">
-        Added {{ item.created_at.strftime('%Y-%m-%d') }}
-    </div>
+    <span style="font-size:0.8rem; color:var(--ink-subtle);">
+      Added {{ item.created_at|format_date_pretty }}
+      {% if item.updated_at and item.updated_at.date() != item.created_at.date() %}
+      · Updated {{ item.updated_at|format_date_pretty }}
+      {% endif %}
+    </span>
     {% endif %}
-</div>
-
-<div class="card mb-4">
-    <div class="card-header d-flex justify-content-between align-items-center">
-        <h5 class="mb-0">
-            Attachments
-            <span class="badge bg-secondary ms-1">{{ item.attachments|length }}</span>
-        </h5>
-        <a href="{{ url_for('edit_item', id=item.id) }}#attachments" class="btn btn-sm btn-outline-primary">
-            <i class="bi bi-paperclip"></i> Manage Attachments
-        </a>
-    </div>
-    {% if item.attachments %}
-    <div class="list-group list-group-flush">
-        {% for attachment in item.attachments %}
-        <div class="list-group-item">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <div class="d-flex align-items-center gap-3">
-                    {% if attachment.original_filename|is_image_file %}
-                    <a href="{{ url_for('download_attachment', attachment_id=attachment.id, inline=1) }}" target="_blank" rel="noopener">
-                        <img src="{{ url_for('download_attachment', attachment_id=attachment.id, inline=1) }}"
-                             alt="{{ attachment.original_filename }}"
-                             class="rounded border"
-                             style="width: 48px; height: 48px; object-fit: cover;">
-                    </a>
-                    {% else %}
-                    <div class="d-flex align-items-center justify-content-center rounded border bg-light text-secondary"
-                         style="width: 48px; height: 48px;">
-                        {% if attachment.original_filename.lower().endswith('.pdf') %}
-                        <i class="bi bi-file-earmark-pdf fs-4"></i>
-                        {% elif attachment.original_filename.lower().endswith(('.xls', '.xlsx')) %}
-                        <i class="bi bi-file-earmark-spreadsheet fs-4"></i>
-                        {% elif attachment.original_filename.lower().endswith(('.doc', '.docx', '.txt')) %}
-                        <i class="bi bi-file-earmark-text fs-4"></i>
-                        {% else %}
-                        <i class="bi bi-file-earmark fs-4"></i>
-                        {% endif %}
-                    </div>
-                    {% endif %}
-                    <div>
-                        <div class="fw-medium">{{ attachment.original_filename }}</div>
-                        <small class="text-muted">
-                            {{ attachment.file_size|format_file_size }}
-                            {% if attachment.created_at %}
-                            &middot; Uploaded {{ attachment.created_at.strftime('%Y-%m-%d') }}
-                            {% endif %}
-                        </small>
-                    </div>
-                </div>
-                <div class="d-flex gap-2">
-                    {% if attachment.original_filename|can_preview_inline %}
-                    <a href="{{ url_for('download_attachment', attachment_id=attachment.id, inline=1) }}"
-                       target="_blank" rel="noopener"
-                       class="btn btn-sm btn-outline-secondary">
-                        <i class="bi bi-box-arrow-up-right"></i> Open
-                    </a>
-                    {% endif %}
-                    <a href="{{ url_for('download_attachment', attachment_id=attachment.id) }}"
-                       class="btn btn-sm btn-outline-primary">
-                        <i class="bi bi-download"></i> Download
-                    </a>
-                </div>
-            </div>
+  </div>
+  <div class="panel-body">
+    <div class="detail-grid">
+      <div>
+        <div class="detail-field-label">Manufacturer</div>
+        <div class="detail-field-value">{{ item.manufacturer or '—' }}</div>
+      </div>
+      <div>
+        <div class="detail-field-label">Model Name</div>
+        <div class="detail-field-value">{{ item.model_name or '—' }}</div>
+      </div>
+      <div>
+        <div class="detail-field-label">Room / Location</div>
+        <div class="detail-field-value">{{ item.room or '—' }}</div>
+      </div>
+      <div>
+        <div class="detail-field-label">Category</div>
+        <div class="detail-field-value">{{ item.category or '—' }}</div>
+      </div>
+      <div>
+        <div class="detail-field-label">Purchase Date</div>
+        <div class="detail-field-value">{{ item.purchase_date|format_date_pretty or '—' }}</div>
+      </div>
+      <div>
+        <div class="detail-field-label">Purchase Price</div>
+        <div class="detail-field-value" style="font-weight:600;">{{ item.purchase_price|format_price or '—' }}</div>
+      </div>
+      <div>
+        <div class="detail-field-label">Store / Vendor</div>
+        <div class="detail-field-value">{{ item.vendor or '—' }}</div>
+      </div>
+      <div>
+        <div class="detail-field-label">Manufactured Date</div>
+        <div class="detail-field-value">{{ item.manufactured_date|format_date_pretty or '—' }}</div>
+      </div>
+      <div>
+        <div class="detail-field-label">Warranty Expires</div>
+        <div class="detail-field-value">{{ item.warranty_expires|format_date_pretty or '—' }}</div>
+      </div>
+      {% if item.product_url %}
+      <div class="field-full">
+        <div class="detail-field-label">Product / Manual Link</div>
+        <div class="detail-field-value">
+          <a href="{{ item.product_url }}" target="_blank" rel="noopener noreferrer">{{ item.product_url }}</a>
         </div>
-        {% endfor %}
+      </div>
+      {% endif %}
     </div>
-    {% else %}
-    <div class="card-body text-muted">
-        No attachments yet.
+
+    {% if item.description %}
+    <div class="detail-notes">
+      <div class="detail-field-label">Notes</div>
+      <div class="detail-notes-body">{{ item.description }}</div>
     </div>
     {% endif %}
+  </div>
+</section>
+
+<!-- Attachments Panel -->
+<section class="panel" id="attachments">
+  <div class="panel-header">
+    <h2 class="panel-title">
+      Attachments
+      <span class="nav-badge">{{ item.attachments|length }}</span>
+    </h2>
+    <a href="{{ url_for('edit_item', id=item.id) }}#manage-attachments" class="btn btn-ghost btn-sm">Manage</a>
+  </div>
+  <div class="panel-body">
+    {% if image_attachments %}
+    <div class="photo-grid">
+      {% for att in image_attachments %}
+      <div class="photo-card">
+        <button
+          type="button"
+          class="photo-thumb-btn"
+          data-lightbox-index="{{ loop.index0 }}"
+          data-src="{{ url_for('download_attachment', attachment_id=att.id, inline=1) }}"
+          data-download="{{ url_for('download_attachment', attachment_id=att.id) }}"
+          data-caption="{{ att.original_filename }}{% if att.label %} · {{ att.label }}{% endif %}"
+          aria-label="Preview {{ att.original_filename }}"
+        >
+          <img src="{{ url_for('download_attachment', attachment_id=att.id, inline=1) }}" alt="{{ att.original_filename }}" loading="lazy">
+        </button>
+        <div class="photo-card-meta">
+          <div class="photo-card-name" title="{{ att.original_filename }}">{{ att.original_filename }}</div>
+          <div class="photo-card-actions">
+            <form action="{{ url_for('update_attachment_label', attachment_id=att.id) }}" method="POST" style="margin:0;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="next" value="{{ url_for('view_item', id=item.id) }}#attachments">
+              <select name="label" class="tag-select" onchange="this.form.submit()" aria-label="Tag attachment">
+                <option value="">Tag…</option>
+                {% for lbl in attachment_labels %}
+                <option value="{{ lbl }}" {% if att.label == lbl %}selected{% endif %}>{{ lbl }}</option>
+                {% endfor %}
+              </select>
+            </form>
+            <a href="{{ url_for('download_attachment', attachment_id=att.id) }}" class="btn btn-ghost btn-sm" style="padding:0.2rem 0.45rem; min-height:30px;" title="Download">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            </a>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if doc_attachments %}
+    <div class="doc-list" style="margin-bottom: 1rem;">
+      {% for att in doc_attachments %}
+      <div class="doc-row">
+        <div class="doc-info">
+          <div class="doc-icon-box">{{ att.extension or 'FILE' }}</div>
+          <div style="min-width:0;">
+            <div class="doc-name">{{ att.original_filename }}</div>
+            <div class="doc-sub">
+              {{ att.file_size|format_file_size }}
+              {% if att.created_at %}· Uploaded {{ att.created_at|format_date_pretty }}{% endif %}
+            </div>
+          </div>
+        </div>
+
+        <div class="doc-actions">
+          <form action="{{ url_for('update_attachment_label', attachment_id=att.id) }}" method="POST" style="margin:0;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="{{ url_for('view_item', id=item.id) }}#attachments">
+            <select name="label" class="tag-select" onchange="this.form.submit()" aria-label="Tag attachment">
+              <option value="">Tag…</option>
+              {% for lbl in attachment_labels %}
+              <option value="{{ lbl }}" {% if att.label == lbl %}selected{% endif %}>{{ lbl }}</option>
+              {% endfor %}
+            </select>
+          </form>
+          {% if att.can_preview %}
+          <a href="{{ url_for('download_attachment', attachment_id=att.id, inline=1) }}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Open</a>
+          {% endif %}
+          <a href="{{ url_for('download_attachment', attachment_id=att.id) }}" class="btn btn-primary btn-sm">Download</a>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if not item.attachments %}
+    <p style="color:var(--ink-subtle); margin:0 0 1rem;">No receipts, manuals, or photos attached yet.</p>
+    {% endif %}
+
+    <!-- Quick Inline Upload (great on iPhone camera!) -->
+    <form action="{{ url_for('upload_item_attachments', id=item.id) }}" method="POST" enctype="multipart/form-data" style="border-top: 1px solid var(--bg-subtle); padding-top: 1rem;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.5rem; margin-bottom:0.6rem;">
+        <span style="font-weight:600; font-size:0.9rem;">Quick Add Photo or Receipt</span>
+        <select name="attachment_label" class="tag-select" aria-label="Attachment tag">
+          <option value="">Optional tag…</option>
+          {% for lbl in attachment_labels %}
+          <option value="{{ lbl }}">{{ lbl }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <div class="dropzone" data-dropzone>
+          <input type="file" name="attachments" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv">
+          <div class="dropzone-title">Tap to take a photo or choose files</div>
+          <div class="dropzone-sub">Images (JPG, PNG, HEIC, WebP), PDFs, manuals, or receipts{% if max_upload_mb %} · max {{ max_upload_mb }} MB{% endif %}</div>
+        </div>
+        <div class="selected-files" data-selected-files></div>
+      </div>
+      <div style="margin-top: 0.7rem;">
+        <button type="submit" class="btn btn-primary btn-sm">Upload Files</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+{% if image_attachments %}
+<!-- Full-Screen Image Lightbox -->
+<div id="imageLightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Image preview">
+  <div class="lightbox-bar">
+    <div id="lightboxCaption" class="lightbox-caption"></div>
+    <div class="lightbox-bar-actions">
+      <a id="lightboxOpen" class="lightbox-btn" href="#" target="_blank" rel="noopener">Open</a>
+      <a id="lightboxDownload" class="lightbox-btn" href="#">Download</a>
+      <button type="button" id="lightboxClose" class="lightbox-btn" aria-label="Close">&times;</button>
+    </div>
+  </div>
+  <div class="lightbox-stage">
+    <button type="button" id="lightboxPrev" class="lightbox-nav lightbox-prev" aria-label="Previous image">&#8249;</button>
+    <img id="lightboxImg" src="" alt="">
+    <button type="button" id="lightboxNext" class="lightbox-nav lightbox-next" aria-label="Next image">&#8250;</button>
+  </div>
 </div>
-{% endblock %}
-
-{% block scripts %}
-<script>
-function copySerialNumber(button) {
-    const text = document.getElementById('serialNumberText').textContent.trim();
-    if (!text || text === '—') return;
-
-    const showCopied = () => {
-        const icon = button.querySelector('i');
-        icon.className = 'bi bi-check2';
-        setTimeout(() => { icon.className = 'bi bi-clipboard'; }, 1500);
-    };
-
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(showCopied);
-    } else {
-        const textarea = document.createElement('textarea');
-        textarea.value = text;
-        document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand('copy');
-        document.body.removeChild(textarea);
-        showCopied();
-    }
-}
-</script>
+{% endif %}
 {% endblock %}

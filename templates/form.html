@@ -1,0 +1,240 @@
+{% extends "base.html" %}
+{% block title %}{% if mode == 'edit' %}Edit {{ item.display_title }}{% else %}Add Item{% endif %} · Home Inventory{% endblock %}
+
+{% block content %}
+<a class="back-link" href="{% if mode == 'edit' %}{{ url_for('view_item', id=item.id) }}{% else %}{{ url_for('index') }}{% endif %}">
+  <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+  {% if mode == 'edit' %}Back to Item{% else %}Back to Inventory{% endif %}
+</a>
+
+<div class="page-header">
+  <div>
+    <h1 class="page-title">{% if mode == 'edit' %}Edit Item{% else %}Add New Item{% endif %}</h1>
+    <div class="page-subtitle">
+      {% if mode == 'edit' %}
+      Update details or manage attached receipts and manuals.
+      {% else %}
+      Only a name, model, or manufacturer is required — fill in as much as you have.
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<form method="POST" enctype="multipart/form-data" class="form-stack">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <!-- Section 1: Basics -->
+  <section class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">Basics</h2>
+    </div>
+    <div class="panel-body">
+      <div class="form-grid">
+        <div class="field">
+          <label for="friendly_name">Friendly Name</label>
+          <input type="text" class="input" id="friendly_name" name="friendly_name" placeholder="e.g. Garage Fridge, Theo's Bike" value="{{ (item.friendly_name or '') if item else '' }}">
+        </div>
+
+        <div class="field">
+          <label for="manufacturer">Manufacturer</label>
+          <input type="text" class="input" id="manufacturer" name="manufacturer" list="manufacturersList" placeholder="e.g. LG, Bosch, Graco" value="{{ (item.manufacturer or '') if item else '' }}">
+          <datalist id="manufacturersList">
+            {% for m in suggestions.manufacturers %}<option value="{{ m }}">{% endfor %}
+          </datalist>
+        </div>
+
+        <div class="field">
+          <label for="room">Room / Location</label>
+          <input type="text" class="input" id="room" name="room" list="roomsList" placeholder="e.g. Kitchen, Garage" value="{{ (item.room or '') if item else '' }}">
+          <datalist id="roomsList">
+            {% for r in suggestions.rooms %}<option value="{{ r }}">{% endfor %}
+          </datalist>
+        </div>
+
+        <div class="field">
+          <label for="category">Category</label>
+          <input type="text" class="input" id="category" name="category" list="categoriesList" placeholder="e.g. Appliance, Electronics" value="{{ (item.category or '') if item else '' }}">
+          <datalist id="categoriesList">
+            {% for c in suggestions.categories %}<option value="{{ c }}">{% endfor %}
+          </datalist>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 2: Identification -->
+  <section class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">Model &amp; Serial Info</h2>
+    </div>
+    <div class="panel-body">
+      <div class="form-grid">
+        <div class="field">
+          <label for="model_name">Model Name</label>
+          <input type="text" class="input" id="model_name" name="model_name" placeholder="Official product name" value="{{ (item.model_name or '') if item else '' }}">
+        </div>
+
+        <div class="field">
+          <label for="model_number">Model #</label>
+          <input type="text" class="input mono" id="model_number" name="model_number" placeholder="e.g. LRFXS2503S" autocomplete="off" autocapitalize="characters" value="{{ (item.model_number or '') if item else '' }}">
+        </div>
+
+        <div class="field">
+          <label for="serial_number">Serial #</label>
+          <input type="text" class="input mono" id="serial_number" name="serial_number" placeholder="From label / serial plate" autocomplete="off" autocapitalize="characters" value="{{ (item.serial_number or '') if (item and mode == 'edit') else '' }}">
+          {% if mode == 'add' and item %}
+          <span class="field-hint">Left blank when duplicating so you can enter the new serial number.</span>
+          {% endif %}
+        </div>
+
+        <div class="field">
+          <label for="manufactured_date">Manufactured Date</label>
+          <input type="date" class="input" id="manufactured_date" name="manufactured_date" value="{{ item.manufactured_date|format_date if item else '' }}">
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 3: Purchase & Warranty -->
+  <section class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">Purchase &amp; Warranty</h2>
+    </div>
+    <div class="panel-body">
+      <div class="form-grid">
+        <div class="field">
+          <label for="purchase_date">Purchase Date</label>
+          <input type="date" class="input" id="purchase_date" name="purchase_date" value="{{ item.purchase_date|format_date if item else '' }}">
+        </div>
+
+        <div class="field">
+          <label for="purchase_price">Purchase Price ($)</label>
+          <input type="number" step="0.01" min="0" inputmode="decimal" class="input" id="purchase_price" name="purchase_price" placeholder="0.00" value="{{ item.purchase_price if (item and item.purchase_price is not none) else '' }}">
+        </div>
+
+        <div class="field">
+          <label for="vendor">Store / Vendor</label>
+          <input type="text" class="input" id="vendor" name="vendor" list="vendorsList" placeholder="e.g. Costco, Amazon, Home Depot" value="{{ (item.vendor or '') if item else '' }}">
+          <datalist id="vendorsList">
+            {% for v in suggestions.vendors %}<option value="{{ v }}">{% endfor %}
+          </datalist>
+        </div>
+
+        <div class="field">
+          <label for="warranty_expires">Warranty Expires</label>
+          <input type="date" class="input" id="warranty_expires" name="warranty_expires" value="{{ item.warranty_expires|format_date if item else '' }}">
+          <div class="warranty-shortcuts">
+            <button type="button" class="shortcut-btn" data-warranty-years="1">+1 yr</button>
+            <button type="button" class="shortcut-btn" data-warranty-years="2">+2 yr</button>
+            <button type="button" class="shortcut-btn" data-warranty-years="3">+3 yr</button>
+            <button type="button" class="shortcut-btn" data-warranty-years="5">+5 yr</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 4: Notes & Link -->
+  <section class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">Notes &amp; Product Link</h2>
+    </div>
+    <div class="panel-body">
+      <div class="form-grid">
+        <div class="field field-full">
+          <label for="product_url">Product / Manual URL</label>
+          <input type="url" class="input" id="product_url" name="product_url" placeholder="https://…" value="{{ (item.product_url or '') if item else '' }}">
+        </div>
+
+        <div class="field field-full">
+          <label for="description">Notes</label>
+          <textarea class="textarea" id="description" name="description" rows="3" placeholder="Filter sizes, warranty details, recall notes, accessories…">{{ (item.description or '') if item else '' }}</textarea>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 5: Add Attachments -->
+  <section class="panel" id="attachments">
+    <div class="panel-header">
+      <h2 class="panel-title">{% if mode == 'edit' %}Add New Attachments{% else %}Attachments{% endif %}</h2>
+      <select name="attachment_label" class="tag-select" aria-label="Tag for uploaded files">
+        <option value="">Optional tag…</option>
+        {% for lbl in attachment_labels %}
+        <option value="{{ lbl }}">{{ lbl }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="panel-body">
+      <div class="dropzone" data-dropzone>
+        <input type="file" id="attachmentsInput" name="attachments" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv">
+        <div class="dropzone-title">Tap to take a photo or choose files</div>
+        <div class="dropzone-sub">Receipts, serial-plate photos, manuals (JPG, PNG, HEIC, WebP, PDF, Office){% if max_upload_mb %} · max {{ max_upload_mb }} MB{% endif %}</div>
+      </div>
+      <div class="selected-files" data-selected-files></div>
+    </div>
+  </section>
+
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primary">{% if mode == 'edit' %}Save Changes{% else %}Add Item{% endif %}</button>
+    <a href="{% if mode == 'edit' %}{{ url_for('view_item', id=item.id) }}{% else %}{{ url_for('index') }}{% endif %}" class="btn btn-secondary">Cancel</a>
+  </div>
+</form>
+
+{% if mode == 'edit' and item.attachments %}
+<!-- Existing Attachments Management -->
+<section class="panel" id="manage-attachments" style="margin-top: 1.5rem;">
+  <div class="panel-header">
+    <h2 class="panel-title">Current Attachments <span class="nav-badge">{{ item.attachments|length }}</span></h2>
+    <div style="display:flex; gap:0.4rem;">
+      <button type="button" id="toggleSelectAllBtn" class="btn btn-secondary btn-sm">Select All</button>
+      <button type="button" id="deleteSelectedBtn" class="btn btn-danger btn-sm" disabled>Delete Selected</button>
+    </div>
+  </div>
+  <div class="panel-body">
+    <form id="bulkDeleteForm" action="{{ url_for('delete_attachments_bulk') }}" method="POST" style="display:none;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ url_for('edit_item', id=item.id) }}#manage-attachments">
+    </form>
+
+    <div class="doc-list">
+      {% for att in item.attachments %}
+      <div class="doc-row">
+        <div class="doc-info">
+          <input type="checkbox" class="attachment-checkbox" data-attachment-id="{{ att.id }}" style="width:18px; height:18px; accent-color:var(--accent); flex-shrink:0;" aria-label="Select {{ att.original_filename }}">
+          {% if att.is_image %}
+          <img src="{{ url_for('download_attachment', attachment_id=att.id, inline=1) }}" alt="" class="table-thumb">
+          {% else %}
+          <div class="doc-icon-box">{{ att.extension or 'FILE' }}</div>
+          {% endif %}
+          <div style="min-width:0;">
+            <a href="{{ url_for('download_attachment', attachment_id=att.id) }}" class="doc-name" style="color:var(--ink);">{{ att.original_filename }}</a>
+            <div class="doc-sub">{{ att.file_size|format_file_size }}</div>
+          </div>
+        </div>
+
+        <div class="doc-actions">
+          <form action="{{ url_for('update_attachment_label', attachment_id=att.id) }}" method="POST" style="margin:0;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="{{ url_for('edit_item', id=item.id) }}#manage-attachments">
+            <select name="label" class="tag-select" onchange="this.form.submit()" aria-label="Tag attachment">
+              <option value="">Tag…</option>
+              {% for lbl in attachment_labels %}
+              <option value="{{ lbl }}" {% if att.label == lbl %}selected{% endif %}>{{ lbl }}</option>
+              {% endfor %}
+            </select>
+          </form>
+
+          <form action="{{ url_for('delete_attachment', attachment_id=att.id) }}" method="POST" style="margin:0;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="{{ url_for('edit_item', id=item.id) }}#manage-attachments">
+            <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Delete {{ att.original_filename }} permanently?')">Delete</button>
+          </form>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+{% endblock %}
