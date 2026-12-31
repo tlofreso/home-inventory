@@ -3,8 +3,8 @@
   "short_name": "Inventory",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#faf7f2",
-  "theme_color": "#1f5c4b",
+  "background_color": "#f1f5f9",
+  "theme_color": "#0f172a",
   "icons": [
     {
       "src": "/static/favicon.svg",

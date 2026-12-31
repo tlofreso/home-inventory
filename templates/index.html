@@ -182,7 +182,7 @@
       {% endif %}
 
       <div class="item-card-footer">
-        <div style="display:flex; flex-wrap:wrap; gap:0.35rem; min-width:0; max-width:100%;">
+        <div class="item-card-footer-left">
           {% if item.serial_number %}
           <button type="button" class="mono-chip" data-copy="{{ item.serial_number }}" data-copy-label="Serial #" title="Tap to copy serial number">
             <span class="mono-chip-label">SN</span>
@@ -194,7 +194,7 @@
             <span>{{ item.model_number }}</span>
           </button>
           {% elif item.purchase_date %}
-          <span style="font-size:0.8rem; color:var(--ink-subtle);">Purchased {{ item.purchase_date|format_date_pretty }}</span>
+          <span style="font-size:0.78rem; color:var(--ink-subtle); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Purchased {{ item.purchase_date|format_date_pretty }}</span>
           {% endif %}
         </div>
 
